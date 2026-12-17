@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>[TEST] Box Scan</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a}
+  .card{width:min(420px,92vw);background:#fff;border-radius:14px;box-shadow:0 4px 24px rgba(15,23,42,.12);padding:28px 24px}
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{font-size:13px;color:#64748b;margin:0 0 20px}
+  .test{display:inline-block;background:#f59e0b;color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;margin-bottom:10px}
+  label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+  input{width:100%;padding:12px;font-size:16px;border:1px solid #cbd5e1;border-radius:8px}
+  input:focus{outline:2px solid #2a8a9a;border-color:#2a8a9a}
+  button{width:100%;margin-top:14px;padding:12px;font-size:16px;font-weight:700;color:#fff;background:#1a6b7a;border:0;border-radius:8px;cursor:pointer}
+  button:disabled{opacity:.6;cursor:default}
+  .secondary{background:#e2e8f0;color:#0f172a;margin-top:10px}
+  .err{margin-top:14px;padding:10px 12px;border-radius:8px;background:#fef2f2;color:#b91c1c;font-size:14px}
+  .msg{font-size:15px;text-align:center;color:#475569}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="card">
+  <span class="test">TEST</span>
+  <div id="loading" class="msg" hidden>Loading…</div>
+
+  <form id="form" hidden autocomplete="off">
+    <h1>Box Scan</h1>
+    <p class="sub">Enter the access token to open the app.</p>
+    <label for="tok">Access token</label>
+    <input id="tok" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <button id="openBtn" type="submit">Open app</button>
+    <div id="err" class="err" hidden></div>
+    <button id="retryBtn" type="button" class="secondary" hidden>Try again</button>
+  </form>
+</div>
+
+<script>
+(function(){
+  // ── Settings (change these when moving to the live version) ──────────────
+  const OWNER    = "apscan001-dotcom";
+  const REPO     = "box-scan-test";
+  const APP_FILE = "index_test.html";
+  const BRANCH   = "main";
+  const TOKEN_KEY = "boxScanEntryToken_test";
+  // ─────────────────────────────────────────────────────────────────────────
+
+  const $ = id => document.getElementById(id);
+  const form=$("form"), loading=$("loading"), tok=$("tok"), err=$("err"),
+        openBtn=$("openBtn"), retryBtn=$("retryBtn");
+
+  const getToken = () => { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch(e){ return ""; } };
+  const setToken = t => { try { localStorage.setItem(TOKEN_KEY, t); } catch(e){} };
+  const clearToken = () => { try { localStorage.removeItem(TOKEN_KEY); } catch(e){} };
+
+  function showForm(message, canRetry){
+    loading.hidden = true; form.hidden = false; openBtn.disabled = false;
+    err.hidden = !message; err.textContent = message || "";
+    retryBtn.hidden = !canRetry;
+    if(!canRetry) tok.focus();
+  }
+
+  async function launch(token, remember){
+    form.hidden = true; loading.hidden = false;
+    let res;
+    try{
+      const url = `https://api.github.com/repos/${OWNER}/${REPO}/contents/${APP_FILE}?ref=${BRANCH}`;
+      res = await fetch(url, {
+        cache: "no-store",
+        headers: {
+          "Authorization": "Bearer " + token,
+          "Accept": "application/vnd.github.raw+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      });
+    }catch(e){
+      return showForm("Cannot connect.", true);
+    }
+    if(res.status === 401){ clearToken(); return showForm("Token is wrong or has expired.", false); }
+    if(res.status === 403 || res.status === 404){ clearToken(); return showForm("This token cannot read the app.", false); }
+    if(!res.ok){ return showForm("GitHub error (" + res.status + ")", true); }
+
+    const html = await res.text();
+    if(remember) setToken(token);
+    document.open(); document.write(html); document.close();
+  }
+
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    const t = tok.value.trim();
+    if(!t){ return showForm("Enter the token.", false); }
+    openBtn.disabled = true;
+    launch(t, true);
+  });
+
+  retryBtn.addEventListener("click", () => {
+    const t = tok.value.trim() || getToken();
+    if(t) launch(t, true); else showForm("", false);
+  });
+
+  // #logout → forget this device's token
+  if(location.hash === "#logout"){
+    clearToken();
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+
+  const saved = getToken();
+  if(saved) launch(saved, false); else showForm("", false);
+})();
+</script>
+</body>
+</html>
